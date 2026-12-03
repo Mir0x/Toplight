@@ -1,0 +1,33 @@
+# Publier une Release (page web : Releases › Draft a new release) construit
+# toplight.exe sur les machines de GitHub (aucun chemin ni nom de ton PC dans le
+# binaire) et l'y ajoute, avec son empreinte SHA-256 et une attestation de
+# provenance vérifiable.
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write      # joindre les fichiers à la Release
+  id-token: write      # signer l'attestation
+  attestations: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - name: Empreinte
+        shell: pwsh
+        run: |
+          Copy-Item target/release/toplight.exe toplight.exe
+          (Get-FileHash toplight.exe -Algorithm SHA256).Hash.ToLower() + "  toplight.exe" | Out-File -Encoding ascii toplight.exe.sha256
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: toplight.exe
+      - name: Joindre à la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload ${{ github.event.release.tag_name }} toplight.exe toplight.exe.sha256 --repo ${{ github.repository }}
